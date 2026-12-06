@@ -595,13 +595,10 @@ public struct WeightSetupInput: View {
     }
 
     private var setupRow: some View {
-        HStack {
+        // The house growing editor: long setups wrap so the whole note shows.
+        HStack(alignment: .firstTextBaseline) {
             Text("Setup").font(.callout)
-            Spacer()
-            TextField("Setup", text: setup, prompt: Text(setupPlaceholder))
-                .labelsHidden()
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(.secondary)
+            GrowingTextEditor(text: setup, prompt: setupPlaceholder)
             Button(action: { if let s = suggested?.setupNotes, !s.isEmpty { update { $0.setupNotes = s } } }) {
                 Image(systemName: "arrow.uturn.left").imageScale(.medium)
             }
