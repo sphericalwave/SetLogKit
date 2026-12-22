@@ -594,11 +594,19 @@ public struct WeightSetupInput: View {
         .accessibilityHint("Adjusts load by \(Int(Self.percentStep)) percent of bodyweight")
     }
 
+    /// The Mac's narrow column gives the note the whole row instead.
+    #if os(macOS)
+    private static let showsSetupLabel = false
+    #else
+    private static let showsSetupLabel = true
+    #endif
+
     private var setupRow: some View {
         // The house growing editor: long setups wrap so the whole note shows.
         HStack(alignment: .firstTextBaseline) {
-            Text("Setup").font(.callout)
+            if Self.showsSetupLabel { Text("Setup").font(.callout) }
             GrowingTextEditor(text: setup, prompt: setupPlaceholder)
+                .accessibilityLabel("Setup")
             Button(action: { if let s = suggested?.setupNotes, !s.isEmpty { update { $0.setupNotes = s } } }) {
                 Image(systemName: "arrow.uturn.left").imageScale(.medium)
             }
