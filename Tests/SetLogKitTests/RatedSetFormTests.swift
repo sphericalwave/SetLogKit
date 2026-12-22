@@ -23,6 +23,16 @@ private enum StubWeight: EquipmentModel {
     static func inputView(payload: Binding<Payload?>, suggested: Payload?) -> EmptyView { EmptyView() }
 }
 
+final class TEDLevelTests: XCTestCase {
+    func testStoredValuesReadAsFiveLevels() {
+        XCTAssertEqual((0...10).map(TEDLevel.level), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5])
+    }
+
+    func testLevelsStoreOnTheTenPointScale() {
+        XCTAssertEqual((1...5).map(TEDLevel.value), [2, 4, 6, 8, 10])
+    }
+}
+
 final class TEDDescriptionTests: XCTestCase {
     func testTechniqueBands() {
         XCTAssertEqual(TEDDescription.technique(1), "very sloppy form")
@@ -73,7 +83,7 @@ final class RatedSetFormCompositionTests: XCTestCase {
             skill: StubSkill(),
             equipment: NoEquipment.self,
             suggestedDecision: .progress,
-            config: .init(showsIsometric: true, showsSlices: true, tedStyle: .plain),
+            config: .init(showsIsometric: true, showsSlices: true),
             header: { EmptyView() },
             onSave: { (_: RatedSetEntry<NoEquipment.Payload>) in }
         )
@@ -85,7 +95,6 @@ final class RatedSetFormCompositionTests: XCTestCase {
         XCTAssertTrue(c.showsSlices)
         XCTAssertTrue(c.showsDecision)
         XCTAssertFalse(c.equipmentRequired)
-        XCTAssertEqual(c.tedStyle, .described)
     }
 
     func testEntryCarriesEquipmentPayload() {

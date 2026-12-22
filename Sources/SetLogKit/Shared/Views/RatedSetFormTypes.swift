@@ -125,7 +125,6 @@ public struct RatedSetEntry<Payload: Codable & Equatable & Sendable>: Sendable {
 public struct RatedSetFormConfig: Sendable {
     public var showsIsometric: Bool
     public var showsSlices: Bool
-    public var tedStyle: TEDMetricStepper.Style
     public var showsDecision: Bool
     /// When true, Save is disabled until the equipment payload is valid
     /// (`EquipmentModel.isValid`). Apps compute this per-skill (e.g. only for
@@ -144,7 +143,6 @@ public struct RatedSetFormConfig: Sendable {
 
     public init(showsIsometric: Bool = true,
                 showsSlices: Bool = true,
-                tedStyle: TEDMetricStepper.Style = .described,
                 showsDecision: Bool = true,
                 equipmentRequired: Bool = false,
                 repsInfo: String = "",
@@ -154,7 +152,6 @@ public struct RatedSetFormConfig: Sendable {
                 showsTempoCoach: Bool = false) {
         self.showsIsometric = showsIsometric
         self.showsSlices = showsSlices
-        self.tedStyle = tedStyle
         self.showsDecision = showsDecision
         self.equipmentRequired = equipmentRequired
         self.repsInfo = repsInfo

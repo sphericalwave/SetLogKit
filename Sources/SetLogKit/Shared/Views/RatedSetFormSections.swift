@@ -103,19 +103,7 @@ struct RatedSetFormSections<Skill: RatedSetSkill, Equipment: EquipmentModel, Hea
                     .environment(\.ratedSetCurrentReps, model.reps)
             }
 
-            HStack(alignment: .top, spacing: 0) {
-                TEDMetricStepper(label: "Technique", value: $model.rpt,
-                                 colorFor: FalseColor.technique,
-                                 describe: TEDDescription.technique, style: config.tedStyle)
-                Spacer()
-                TEDMetricStepper(label: "Effort", value: $model.rpe,
-                                 colorFor: FalseColor.exertion,
-                                 describe: TEDDescription.exertion, style: config.tedStyle)
-                Spacer()
-                TEDMetricStepper(label: "Discomfort", value: $model.rpd,
-                                 colorFor: FalseColor.discomfort,
-                                 describe: TEDDescription.discomfort, style: config.tedStyle)
-            }
+            TEDRatingRow(rpt: $model.rpt, rpe: $model.rpe, rpd: $model.rpd)
             .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
 
             VStack(spacing: 8) {
