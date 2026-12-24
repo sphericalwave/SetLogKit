@@ -26,20 +26,27 @@ import SwKeyboard
 /// `previousSet` is the last recorded set for this exercise (the host app
 /// looks it up); when present the Weight row shows the % change in load
 /// against it. Nil hides the readout.
+/// `prefilledWeightLbs` is the load the host put in the payload itself, rather
+/// than one the user entered: until they change it, the Weight field shows it
+/// as grey placeholder text, and clearing the field goes back to it. Nil shows
+/// the payload's weight as entered text.
 public struct WeightSetupContext: Equatable {
     public var bodyweightLoaded: Bool
     public var bodyweightLbs: Double
     public var trackAngle: Bool
     public var missingBodyweightHint: String?
     public var previousSet: WeightSetupPreviousSet?
+    public var prefilledWeightLbs: Double?
 
     public init(bodyweightLoaded: Bool = false, bodyweightLbs: Double = 0, trackAngle: Bool = false,
-                missingBodyweightHint: String? = nil, previousSet: WeightSetupPreviousSet? = nil) {
+                missingBodyweightHint: String? = nil, previousSet: WeightSetupPreviousSet? = nil,
+                prefilledWeightLbs: Double? = nil) {
         self.bodyweightLoaded = bodyweightLoaded
         self.bodyweightLbs = bodyweightLbs
         self.trackAngle = trackAngle
         self.missingBodyweightHint = missingBodyweightHint
         self.previousSet = previousSet
+        self.prefilledWeightLbs = prefilledWeightLbs
     }
 }
 
@@ -257,6 +264,21 @@ public enum WeightSetupEquipment: EquipmentModel {
         return parts.joined(separator: " · ")
     }
 
+    /// Whether the Weight field shows the payload's load as a placeholder: the
+    /// host prefilled it and the user hasn't entered a load of their own.
+    /// Magnitudes, since Added/Assist only flips the sign.
+    public static func isPrefilled(weightLbs: Double, prefilledLbs: Double?, entered: Bool) -> Bool {
+        guard !entered, let prefilledLbs else { return false }
+        return abs(weightLbs) == abs(prefilledLbs)
+    }
+
+    /// The load a cleared Weight field goes back to: the prefill, signed by the
+    /// Added/Assist choice, or as it came (nil) where there's no such choice.
+    static func restoredPrefill(_ lbs: Double, assist: Bool?) -> Double {
+        guard let assist else { return lbs }
+        return assist ? -abs(lbs) : abs(lbs)
+    }
+
     @MainActor
     public static func inputView(payload: Binding<Payload?>, suggested: Payload?) -> WeightSetupInput {
         WeightSetupInput(payload: payload, suggested: suggested)
@@ -284,6 +306,9 @@ public struct WeightSetupInput: View {
     /// Held separately from the payload so the choice survives an empty field.
     @State private var declineMode = false
     @State private var didInit = false
+    /// The user set the load here, so a load equal to the host's prefill still
+    /// shows as entered text.
+    @State private var weightEntered = false
 
     init(payload: Binding<WeightSetupEquipment.Payload?>, suggested: WeightSetupEquipment.Payload?) {
         self._payload = payload
@@ -317,6 +342,10 @@ public struct WeightSetupInput: View {
             let mag = abs(current.weightLbs)
             if mag != 0 {
                 update { $0.weightLbs = mode == .assist ? -mag : mag }
+            } else if old == .none, let prefill = weightContext.prefilledWeightLbs {
+                // Back to the placeholder, which has to be what saves.
+                weightEntered = false
+                update { $0.weightLbs = WeightSetupEquipment.restoredPrefill(prefill, assist: mode == .assist) }
             } else if old == .none, payload == .init(weightLbs: 0, setupNotes: "") {
                 payload = nil
             }
@@ -329,25 +358,44 @@ public struct WeightSetupInput: View {
     private func update(_ transform: (inout WeightSetupEquipment.Payload) -> Void) {
         var p = current
         transform(&p)
-        // In None an all-empty payload still saves, as no load.
-        payload = (p.weightLbs != 0 || !p.setupNotes.isEmpty || p.angleDeg != 0 || loadMode == .none) ? p : nil
+        // In None an all-empty payload still saves, as no load; so does one
+        // the host prefilled, rather than falling back to the suggestion.
+        let keepsEmpty = loadMode == .none || weightContext.prefilledWeightLbs != nil
+        payload = (p.weightLbs != 0 || !p.setupNotes.isEmpty || p.angleDeg != 0 || keepsEmpty) ? p : nil
     }
 
     /// The magnitude the user types; sign is applied from `loadMode`.
     /// A typed 0 always writes a payload (like `stepPercent`) so it saves 0
     /// instead of falling back to the suggestion; only clearing the field
-    /// falls back.
+    /// falls back. A host-prefilled load reads as empty until changed.
     private var magnitude: Binding<Double?> {
-        Binding(get: { payload.map { abs($0.weightLbs) } },
+        Binding(get: { showsPrefill ? nil : payload.map { abs($0.weightLbs) } },
                 set: { newValue in
                     guard let mag = newValue else {
-                        update { $0.weightLbs = 0 }
+                        weightEntered = false
+                        guard let prefill = weightContext.prefilledWeightLbs else {
+                            update { $0.weightLbs = 0 }
+                            return
+                        }
+                        // Always a payload, even all zero: the placeholder is
+                        // the prefill, so the suggestion mustn't save instead.
+                        var p = current
+                        p.weightLbs = WeightSetupEquipment.restoredPrefill(
+                            prefill, assist: weightContext.bodyweightLoaded ? loadMode == .assist : nil)
+                        payload = p
                         return
                     }
+                    weightEntered = true
                     var p = current
                     p.weightLbs = loadMode == .assist ? -mag : mag
                     payload = p
                 })
+    }
+    private var showsPrefill: Bool {
+        guard let payload else { return false }
+        return WeightSetupEquipment.isPrefilled(weightLbs: payload.weightLbs,
+                                                prefilledLbs: weightContext.prefilledWeightLbs,
+                                                entered: weightEntered)
     }
     /// The angle magnitude the user types; sign is applied from `declineMode`.
     private var angleMagnitude: Binding<Double?> {
@@ -365,11 +413,13 @@ public struct WeightSetupInput: View {
         let s = suggested?.setupNotes ?? ""
         return s.isEmpty ? "e.g. 12in box" : s
     }
-    /// The last load logged for this skill, shown as the placeholder. Leaving
-    /// the field empty saves exactly this value (RatedSetForm falls back to the
-    /// suggested payload), so the placeholder is the real default, not a hint.
+    /// The host's prefilled load, else the last one logged for this skill,
+    /// shown as the placeholder. Leaving the field empty saves exactly this
+    /// value (RatedSetForm falls back to the suggested payload), so the
+    /// placeholder is the real default, not a hint.
     private var weightPlaceholder: String {
-        guard let last = suggested?.weightLbs.magnitudeNonZero else { return "0" }
+        let lbs = weightContext.prefilledWeightLbs ?? suggested?.weightLbs
+        guard let last = lbs?.magnitudeNonZero else { return "0" }
         return last.formatted(.number.precision(.fractionLength(0...2)))
     }
     /// The last angle logged for this skill, shown as the placeholder — same
@@ -477,6 +527,7 @@ public struct WeightSetupInput: View {
                 var p = current
                 p.weightLbs = loadMode == .assist ? -abs(lbs) : abs(lbs)
                 p.setupNotes = note
+                weightEntered = true
                 payload = p
             }
         }
@@ -563,6 +614,7 @@ public struct WeightSetupInput: View {
                                                      bodyweightLbs: weightContext.bodyweightLbs,
                                                      countsBodyweight: weightContext.bodyweightLoaded)
         if weightContext.bodyweightLoaded { pickedMode = p.weightLbs < 0 ? .assist : .added }
+        weightEntered = true
         payload = p
     }
 
