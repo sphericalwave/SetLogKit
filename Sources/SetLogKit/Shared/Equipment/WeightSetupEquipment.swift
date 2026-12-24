@@ -342,6 +342,10 @@ public struct WeightSetupInput: View {
             let mag = abs(current.weightLbs)
             if mag != 0 {
                 update { $0.weightLbs = mode == .assist ? -mag : mag }
+            } else if old == .none, let prefill = weightContext.prefilledWeightLbs {
+                // Back to the placeholder, which has to be what saves.
+                weightEntered = false
+                update { $0.weightLbs = WeightSetupEquipment.restoredPrefill(prefill, assist: mode == .assist) }
             } else if old == .none, payload == .init(weightLbs: 0, setupNotes: "") {
                 payload = nil
             }
@@ -354,8 +358,10 @@ public struct WeightSetupInput: View {
     private func update(_ transform: (inout WeightSetupEquipment.Payload) -> Void) {
         var p = current
         transform(&p)
-        // In None an all-empty payload still saves, as no load.
-        payload = (p.weightLbs != 0 || !p.setupNotes.isEmpty || p.angleDeg != 0 || loadMode == .none) ? p : nil
+        // In None an all-empty payload still saves, as no load; so does one
+        // the host prefilled, rather than falling back to the suggestion.
+        let keepsEmpty = loadMode == .none || weightContext.prefilledWeightLbs != nil
+        payload = (p.weightLbs != 0 || !p.setupNotes.isEmpty || p.angleDeg != 0 || keepsEmpty) ? p : nil
     }
 
     /// The magnitude the user types; sign is applied from `loadMode`.
